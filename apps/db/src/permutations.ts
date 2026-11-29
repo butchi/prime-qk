@@ -1,7 +1,11 @@
 import { formatCards } from '@prime-qk/catalog'
 import { parseCards } from './card-input'
+import { createCardPatternMatcher, parseCardPattern, readCardQuantifier } from './card-pattern'
+import type { CardPatternMatcher } from './card-pattern'
 import { checkPrimality } from './primality'
 import type { PrimalityResult } from './primality'
+
+export { readCardQuantifier } from './card-pattern'
 
 export interface PermutationMatch {
   value: string
@@ -15,23 +19,9 @@ export interface PermutationSearch {
   reason: 'complete' | 'timeout' | 'limit'
 }
 
-export function readCardQuantifier(pattern: string, index: number): { min: number; max: number; length: number } | undefined {
-  const token = pattern[index]
-  if (token === '?') return { min: 0, max: 1, length: 1 }
-  if (token === '*') return { min: 0, max: 4, length: 1 }
-  if (token === '+') return { min: 1, max: 4, length: 1 }
-  if (token !== '{') return undefined
-
-  const match = /^\{(\d+)(?:,(\d+))?\}/.exec(pattern.slice(index))
-  if (!match) throw new Error('繰り返し回数は {n} または {n,m} で指定してください。{n,} は使用できません。')
-  const min = Number(match[1])
-  const max = match[2] === undefined ? min : Number(match[2])
-  if (min > max || max > 52) throw new Error('繰り返し回数は0〜52で、最小回数を最大回数以下にしてください。')
-  return { min, max, length: match[0].length }
-}
-
-export function compileCardPattern(pattern: string): RegExp | undefined {
+export function compileCardPattern(pattern: string): RegExp | CardPatternMatcher | undefined {
   if (!pattern) return undefined
+  if (pattern.includes('~')) return createCardPatternMatcher(parseCardPattern(pattern))
 
   let source = ''
   let lastWasQuantifier = false
@@ -76,6 +66,11 @@ export function compileCardPattern(pattern: string): RegExp | undefined {
       lastWasQuantifier = false
       continue
     }
+    if (token === '.') {
+      source += '[A23456789TJQK]'
+      lastWasQuantifier = false
+      continue
+    }
     const quantifier = readCardQuantifier(pattern, index)
     if (quantifier) {
       if (lastWasQuantifier) throw new Error('量指定子を連続して指定できません。')
@@ -87,7 +82,7 @@ export function compileCardPattern(pattern: string): RegExp | undefined {
     if (token === '^' && index !== 0) throw new Error('^ はパターンの先頭に指定してください。')
     if (token === '$' && index !== pattern.length - 1) throw new Error('$ はパターンの末尾に指定してください。')
     if (!'()|^$'.includes(token)) {
-      throw new Error('使える記号は (), |, ^, $, ?, *, +, {n}, {n,m} と文字クラスです。')
+      throw new Error('使える記号はカード記号、., (), |, ^, $, ?, *, +, {n}, {n,m} と文字クラスです。')
     }
     source += token
     lastWasQuantifier = false

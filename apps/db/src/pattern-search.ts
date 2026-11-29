@@ -1,78 +1,17 @@
 import { parseCards } from './card-input'
-import { compileCardPattern, readCardQuantifier } from './permutations'
+import { parseCardPattern } from './card-pattern'
 import type { PermutationMatch, PermutationSearch } from './permutations'
+import type { CardPatternNode } from './card-pattern'
 import { checkPrimality } from './primality'
-
-type PatternNode =
-  | { kind: 'card'; ranks: string[] }
-  | { kind: 'sequence'; nodes: PatternNode[] }
-  | { kind: 'choice'; nodes: PatternNode[] }
-  | { kind: 'repeat'; node: PatternNode; min: number; max: number }
-
-function parsePattern(pattern: string): PatternNode {
-  if (pattern.length > 200) throw new Error('正規表現は200文字以内にしてください。')
-  if (!compileCardPattern(pattern)) throw new Error('正規表現を入力してください。')
-  const text = pattern.replace(/^\^/, '').replace(/\$$/, '')
-  let index = 0
-
-  function choice(): PatternNode {
-    const nodes = [sequence()]
-    while (text[index] === '|') {
-      index++
-      nodes.push(sequence())
-    }
-    return { kind: 'choice', nodes }
-  }
-
-  function sequence(): PatternNode {
-    const nodes: PatternNode[] = []
-    while (index < text.length && text[index] !== ')' && text[index] !== '|') {
-      let node: PatternNode
-      const token = text[index++]!
-      if (token === '(') {
-        node = choice()
-        index++
-      } else if (token === '[') {
-        const ranks: string[] = []
-        while (text[index] !== ']') {
-          const first = text[index++]!
-          if (text[index] === '-') {
-            index++
-            const last = text[index++]!
-            for (let rank = Number(first); rank <= Number(last); rank++) ranks.push(String(rank))
-          } else {
-            ranks.push(first === '1' ? 'A' : first)
-          }
-        }
-        index++
-        node = { kind: 'card', ranks: [...new Set(ranks)] }
-      } else {
-        node = { kind: 'card', ranks: [token === '1' ? 'A' : token] }
-      }
-      const quantifier = readCardQuantifier(text, index)
-      if (quantifier) {
-        index += quantifier.length
-        node = {
-          kind: 'repeat',
-          node,
-          min: quantifier.min,
-          max: quantifier.max,
-        }
-      }
-      nodes.push(node)
-    }
-    return { kind: 'sequence', nodes }
-  }
-
-  return choice()
-}
 
 export function searchCardPattern(
   pattern: string,
   progress: (state: PermutationSearch) => void = () => {},
   maxMilliseconds = 5000,
 ): PermutationSearch {
-  const root = parsePattern(pattern)
+  if (!pattern) throw new Error('正規表現を入力してください。')
+  if (pattern.length > 200) throw new Error('正規表現は200文字以内にしてください。')
+  const root = parseCardPattern(pattern).root
   const started = performance.now()
   const found = new Map<string, PermutationMatch>()
   const seen = new Set<string>()
@@ -84,7 +23,38 @@ export function searchCardPattern(
     reason,
   })
 
-  function* expand(node: PatternNode, prefix: string): Generator<string> {
+  function* expandShuffle(ranks: string[], prefix: string): Generator<string> {
+    if (prefix.length + ranks.length > 52) return
+    const remaining = new Map<string, number>()
+    const prefixCounts = new Map<string, number>()
+    for (const rank of ranks) remaining.set(rank, (remaining.get(rank) ?? 0) + 1)
+    for (const rank of prefix) prefixCounts.set(rank, (prefixCounts.get(rank) ?? 0) + 1)
+    const order = [...remaining.keys()]
+
+    function* visit(partial: string): Generator<string> {
+      if (reason !== 'complete') return
+      if (performance.now() - started >= maxMilliseconds) {
+        reason = 'timeout'
+        return
+      }
+      if (partial.length === ranks.length) {
+        yield prefix + partial
+        return
+      }
+      for (const rank of order) {
+        const available = remaining.get(rank)!
+        const used = (prefixCounts.get(rank) ?? 0) + [...partial].filter(card => card === rank).length
+        if (!available || used >= 4) continue
+        remaining.set(rank, available - 1)
+        yield* visit(partial + rank)
+        remaining.set(rank, available)
+      }
+    }
+
+    yield* visit('')
+  }
+
+  function* expand(node: CardPatternNode, prefix: string): Generator<string> {
     if (reason !== 'complete') return
     if (performance.now() - started >= maxMilliseconds) {
       reason = 'timeout'
@@ -95,6 +65,8 @@ export function searchCardPattern(
       for (const rank of node.ranks) {
         if ([...prefix].filter(card => card === rank).length < 4) yield prefix + rank
       }
+    } else if (node.kind === 'shuffle') {
+      yield* expandShuffle(node.ranks, prefix)
     } else if (node.kind === 'choice') {
       for (const child of node.nodes) yield* expand(child, prefix)
     } else if (node.kind === 'sequence') {
@@ -104,7 +76,7 @@ export function searchCardPattern(
     }
   }
 
-  function* expandSequence(nodes: PatternNode[], index: number, prefix: string): Generator<string> {
+  function* expandSequence(nodes: CardPatternNode[], index: number, prefix: string): Generator<string> {
     if (index === nodes.length) {
       yield prefix
       return
@@ -112,7 +84,7 @@ export function searchCardPattern(
     for (const next of expand(nodes[index]!, prefix)) yield* expandSequence(nodes, index + 1, next)
   }
 
-  function* expandRepeat(node: PatternNode, min: number, max: number, count: number, prefix: string): Generator<string> {
+  function* expandRepeat(node: CardPatternNode, min: number, max: number, count: number, prefix: string): Generator<string> {
     if (count >= min) yield prefix
     if (count < max) {
       for (const next of expand(node, prefix)) yield* expandRepeat(node, min, max, count + 1, next)

@@ -2,7 +2,8 @@ import { parseInput } from './primality'
 
 export function isCardPattern(input: string): boolean {
   const text = input.trim()
-  return !/^[+-]?\d+$/.test(text) && /[\[\]{}()|?*+^$]/.test(text)
+  if (/^[+-]?(?:\d+\.\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return false
+  return !/^[+-]?\d+$/.test(text) && /[\[\]{}()|?*+^$.~]/.test(text)
 }
 
 export function parseCheckerInput(input: string, format?: 'integer' | 'cards') {

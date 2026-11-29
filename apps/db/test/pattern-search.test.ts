@@ -41,9 +41,25 @@ test('明示的な繰り返し回数でカード列やグループを展開す�
   assert.equal(searchCardPattern('^(A?){52}3$', () => {}, 0).reason, 'timeout')
 })
 
+test('シャッフルと任意カードを展開し、重複する並べ替えを除外する', () => {
+  const aceShuffle = searchCardPattern('^(A37)~$')
+  assert.deepEqual(aceShuffle.matches.map(item => item.value), ['317', '173', '137'])
+
+  const shuffled = searchCardPattern('^(667)~[A3JK]$')
+  assert.equal(shuffled.reason, 'complete')
+  assert.equal(shuffled.checked, 12)
+
+  const wildcard = searchCardPattern('^..$')
+  assert.equal(wildcard.reason, 'complete')
+  assert.equal(wildcard.checked, 169)
+  assert.throws(() => searchCardPattern('^(6|7)~$'))
+  assert.throws(() => searchCardPattern(''))
+})
+
 test('不正な式を拒否し、時間切れや件数超過を完了と区別する', () => {
   for (const input of ['[A-K]', '[2-3-4]', '(?=A)', '[', 'A'.repeat(201),
-    'A{1,}', 'A{53}', 'A{2,53}', 'A{3,2}', 'A{}', 'A{1}+', 'A{1', 'A{1.5}']) {
+    'A{1,}', 'A{53}', 'A{2,53}', 'A{3,2}', 'A{}', 'A{1}+', 'A{1', 'A{1.5}',
+    '(6|7)~', '([67])~', '6~']) {
     assert.throws(() => searchCardPattern(input))
   }
   assert.equal(searchCardPattern('^[2-9]+$', () => {}, 0).reason, 'timeout')
