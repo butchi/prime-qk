@@ -219,7 +219,7 @@ function deal() {
           <h2>キープを選んで、素数で勝負。</h2>
           <p>残したいカードをキープし、残りを<strong>1回だけ交換</strong>します。5枚ぜんぶを使った<strong>最強の役は自動</strong>で作ります。</p>
           <p>すべてキープすれば、交換せずに勝負できます。</p>
-          <div class="poker-example"><span>Q K</span><strong>12<span>つなげる</span>13</strong><span>= 1,213 <b>素数</b></span></div>
+          <div class="poker-example"><span>Q K</span><strong>12<span>つなげる</span>13</strong><span>= 1213 <b>素数</b></span></div>
           <p class="poker-rank-note">A = 1 ／ T = 10 ／ J = 11<br>Q = 12 ／ K = 13</p>
         </section>
         <section class="poker-role-guide">

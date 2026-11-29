@@ -158,7 +158,7 @@ export function findBestHand(hand: readonly PlayingCard[]): PokerHand | null {
         const value = cardsToNumber(groupCards)
         let prime = primeCache.get(value)
         if (prime === undefined) {
-          // 5枚の最大値は1,313,131,313で、試し割りで確定判定できる。
+          // 5枚の最大値は1313131313で、試し割りで確定判定できる。
           prime = isPrime(value)
           primeCache.set(value, prime)
         }
