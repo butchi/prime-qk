@@ -122,11 +122,6 @@
                 <AdContainer
                   :is-development="isDevelopment"
                   :is-visible="gameState.showWinDialogState.value"
-                  :enable-real-ads="enableRealAds"
-                  :adsense-client="adsenseClient"
-                  :adsense-slot="adsenseSlot"
-                  :adsense-format="adsenseFormat"
-                  :full-width-responsive="fullWidthResponsive"
                 />
               </v-card-text>
               <v-card-text v-if="!canCloseEndDialog" class="text-caption text-medium-emphasis pt-0">
@@ -151,11 +146,6 @@
                 <AdContainer
                   :is-development="isDevelopment"
                   :is-visible="gameState.showLoseDialogState.value"
-                  :enable-real-ads="enableRealAds"
-                  :adsense-client="adsenseClient"
-                  :adsense-slot="adsenseSlot"
-                  :adsense-format="adsenseFormat"
-                  :full-width-responsive="fullWidthResponsive"
                 />
               </v-card-text>
               <v-card-text v-if="!canCloseEndDialog" class="text-caption text-medium-emphasis pt-0">
@@ -200,11 +190,6 @@ const gameState = useGameContext()
 const {
   shouldShowEndGameAd,
   isDevelopment,
-  enableRealAds,
-  adsenseClient,
-  adsenseSlot,
-  adsenseFormat,
-  fullWidthResponsive,
 } = useEndGameAd(
   gameState.showWinDialogState,
   gameState.showLoseDialogState,

@@ -24,6 +24,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { adsenseClient, adsenseSlot } from '../adsense'
 
 declare global {
   interface Window {
@@ -34,7 +35,7 @@ declare global {
 let adsenseScriptPromise: Promise<void> | null = null
 
 function getExistingAdsenseScript(): HTMLScriptElement | null {
-  return document.querySelector<HTMLScriptElement>('script[data-adsense-loader="true"]')
+  return document.querySelector<HTMLScriptElement>('script#adsense-loader')
 }
 
 function attachScriptLoadHandlers(
@@ -42,12 +43,12 @@ function attachScriptLoadHandlers(
   resolve: () => void,
   reject: (error: Error) => void,
 ): void {
-  if (script.dataset.adsenseStatus === 'loaded') {
+  if (script.classList.contains('adsense-loaded')) {
     resolve()
     return
   }
 
-  if (script.dataset.adsenseStatus === 'error') {
+  if (script.classList.contains('adsense-error')) {
     reject(new Error('ad script load failed (cached error)'))
     return
   }
@@ -55,7 +56,7 @@ function attachScriptLoadHandlers(
   script.addEventListener(
     'load',
     () => {
-      script.dataset.adsenseStatus = 'loaded'
+      script.className = 'adsense-loaded'
       resolve()
     },
     { once: true },
@@ -63,7 +64,7 @@ function attachScriptLoadHandlers(
   script.addEventListener(
     'error',
     () => {
-      script.dataset.adsenseStatus = 'error'
+      script.className = 'adsense-error'
       reject(new Error('ad script load failed'))
     },
     { once: true },
@@ -107,7 +108,7 @@ async function ensureAdsenseScript(scriptUrl: string): Promise<void> {
         await new Promise<void>((resolve, reject) => {
           const existing = getExistingAdsenseScript()
           if (existing) {
-            if (existing.dataset.adsenseStatus === 'error') {
+            if (existing.classList.contains('adsense-error')) {
               existing.remove()
             } else {
               attachScriptLoadHandlers(existing, resolve, reject)
@@ -117,9 +118,10 @@ async function ensureAdsenseScript(scriptUrl: string): Promise<void> {
 
           const script = document.createElement('script')
           script.async = true
+          script.crossOrigin = 'anonymous'
           script.src = scriptUrl
-          script.dataset.adsenseLoader = 'true'
-          script.dataset.adsenseStatus = 'loading'
+          script.id = 'adsense-loader'
+          script.className = 'adsense-loading'
           attachScriptLoadHandlers(script, resolve, reject)
           document.head.appendChild(script)
         })
@@ -144,20 +146,10 @@ const props = withDefaults(
   defineProps<{
     isDevelopment?: boolean
     isVisible?: boolean
-    enableRealAds?: boolean
-    adsenseClient?: string
-    adsenseSlot?: string
-    adsenseFormat?: string
-    fullWidthResponsive?: 'true' | 'false'
   }>(),
   {
     isDevelopment: true,
     isVisible: true,
-    enableRealAds: false,
-    adsenseClient: '',
-    adsenseSlot: '',
-    adsenseFormat: 'auto',
-    fullWidthResponsive: 'true',
   },
 )
 
@@ -166,27 +158,19 @@ const adRendered = ref(false)
 const adFailed = ref(false)
 const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth)
 
-const hasRequiredAdsenseConfig = computed(() => Boolean(props.adsenseClient && props.adsenseSlot))
-const scriptUrl = computed(
-  () =>
-    `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(props.adsenseClient)}`,
-)
+const scriptUrl = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(adsenseClient)}`
 const useCompactLayout = computed(() => viewportWidth.value <= 420)
-const resolvedAdFormat = computed(() => (useCompactLayout.value ? 'rectangle' : props.adsenseFormat))
+const resolvedAdFormat = computed(() => (useCompactLayout.value ? 'rectangle' : 'auto'))
 const resolvedFullWidthResponsive = computed(() =>
-  useCompactLayout.value ? 'false' : props.fullWidthResponsive,
+  useCompactLayout.value ? 'false' : 'true',
 )
 const adInlineStyle = computed(() => {
   if (!useCompactLayout.value) return 'display: block'
   return 'display: block; width: 100%; min-height: 100px; height: 100px; margin: 8px auto 0'
 })
-const showPlaceholder = computed(
-  () => props.isDevelopment || !props.enableRealAds || !hasRequiredAdsenseConfig.value || adFailed.value,
-)
+const showPlaceholder = computed(() => props.isDevelopment || adFailed.value)
 const placeholderMessage = computed(() => {
   if (props.isDevelopment) return 'ここに広告が表示されます（開発用ダミー表示）'
-  if (!props.enableRealAds) return '実広告は無効化されています。環境変数で有効化してください。'
-  if (!hasRequiredAdsenseConfig.value) return '実広告設定が不足しています（client / slot）。'
   if (adFailed.value) return 'この端末では広告を表示できない場合があります。'
   return '広告を準備中です。'
 })
@@ -194,7 +178,7 @@ const placeholderMessage = computed(() => {
 async function renderAd() {
   if (!props.isVisible || showPlaceholder.value || adRendered.value || !adElement.value) return
   try {
-    await ensureAdsenseScript(scriptUrl.value)
+    await ensureAdsenseScript(scriptUrl)
     await nextTick()
     await waitForAdSlotReady(adElement.value)
     const adsbygoogle = window.adsbygoogle ?? []
@@ -202,7 +186,8 @@ async function renderAd() {
     adsbygoogle.push({})
     adRendered.value = true
     adFailed.value = false
-  } catch {
+  } catch (error) {
+    console.error('広告の表示に失敗しました:', error)
     adFailed.value = true
   }
 }

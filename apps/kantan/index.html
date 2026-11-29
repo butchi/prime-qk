@@ -24,25 +24,23 @@
     <meta property="og:url" content="https://kantan.primeqk.butchi.jp/" />
     <title>カンタン素数大富豪</title>
     <script type="module">
+      import { adsenseClient } from '/src/adsense.ts'
+
       ;(() => {
-        if (import.meta.env.VITE_ENABLE_REAL_ADS !== 'true') return
-
-        const adsenseClient = import.meta.env.VITE_ADSENSE_CLIENT ?? ''
-        if (!adsenseClient) return
-
-        const existing = document.querySelector('script[data-adsense-loader="true"]')
+        const existing = document.getElementById('adsense-loader')
         if (existing) return
 
         const script = document.createElement('script')
         script.async = true
+        script.crossOrigin = 'anonymous'
         script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(adsenseClient)}`
-        script.dataset.adsenseLoader = 'true'
-        script.dataset.adsenseStatus = 'loading'
+        script.id = 'adsense-loader'
+        script.className = 'adsense-loading'
         script.addEventListener('load', () => {
-          script.dataset.adsenseStatus = 'loaded'
+          script.className = 'adsense-loaded'
         }, { once: true })
         script.addEventListener('error', () => {
-          script.dataset.adsenseStatus = 'error'
+          script.className = 'adsense-error'
         }, { once: true })
         document.head.appendChild(script)
       })()

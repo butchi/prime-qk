@@ -36,23 +36,7 @@ npm run cli --workspace=@prime-qk/kantan -- --open-card
 
 ## 広告設定（AdSense）
 
-終了ダイアログの広告枠は、デフォルトではダミー表示です。実広告を有効化する場合は、アプリディレクトリ `apps/kantan/` に `.env.local` を作成して以下を設定してください。
-
-```env
-VITE_ENABLE_REAL_ADS=true
-VITE_ADSENSE_CLIENT=ca-pub-XXXXXXXXXXXXXXXX
-VITE_ADSENSE_SLOT_ENDGAME=1234567890
-VITE_ADSENSE_FORMAT=auto
-VITE_ADSENSE_FULL_WIDTH_RESPONSIVE=true
-```
-
-- `VITE_ENABLE_REAL_ADS`: `true` で実広告を有効化
-- `VITE_ADSENSE_CLIENT`: AdSense の client ID（`ca-pub-` で始まる値）
-- `VITE_ADSENSE_SLOT_ENDGAME`: 終了ダイアログ広告の slot ID
-- `VITE_ADSENSE_FORMAT`: 通常は `auto`
-- `VITE_ADSENSE_FULL_WIDTH_RESPONSIVE`: 通常は `true`
-
-設定が不足している場合や開発モードでは、広告枠はダミー表示のままになります。
+終了ダイアログには QKサーチと同じ AdSense の client ID・広告枠を使用します。環境変数の設定は不要です。開発モードではダミー表示になり、広告を読み込めない場合はその旨を表示します。
 
 ジョーカーはカード生成と公式ルール用の値評価に対応していますが、ブラウザ版/CLI版の通常プレイにはまだ接続していません。現状の入力文字 `J` は Jack、つまり `11` として扱います。
 
