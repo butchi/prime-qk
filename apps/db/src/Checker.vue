@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { catalogEntries, formatCards, catalogScopeDescription } from '@prime-qk/catalog'
 import { enumerateCardSplits, isCardPattern, parseCheckerInput, readCheckerUrl } from './card-input'
 import type { PrimalityResult } from './primality'
+import type { FactorizationState } from './factorization'
 import PermutationResults from './PermutationResults.vue'
 import PatternResults from './PatternResults.vue'
 
@@ -10,6 +11,9 @@ const input = ref('')
 const cards = ref<number[]>([])
 const value = ref('')
 const result = ref<PrimalityResult | null>(null)
+const factorization = ref<FactorizationState | null>(null)
+const factoring = ref(false)
+const factorizationError = ref('')
 const pattern = ref('')
 const patternSearchId = ref(0)
 const error = ref('')
@@ -18,19 +22,25 @@ const running = ref(false)
 const cardSplits = computed(() =>
   result.value && !cards.value.length ? enumerateCardSplits(value.value) : { splits: [], truncated: false })
 let worker: Worker | undefined
+let factorizationWorker: Worker | undefined
 let timeout: ReturnType<typeof setTimeout> | undefined
 
 function stop() {
   worker?.terminate()
   worker = undefined
+  factorizationWorker?.terminate()
+  factorizationWorker = undefined
   clearTimeout(timeout)
   running.value = false
+  factoring.value = false
 }
 
 function check(updateUrl = true, format?: 'integer' | 'cards') {
   stop()
   error.value = ''
   result.value = null
+  factorization.value = null
+  factorizationError.value = ''
   cards.value = []
   pattern.value = ''
   try {
@@ -74,6 +84,46 @@ function check(updateUrl = true, format?: 'integer' | 'cards') {
   } catch (cause) {
     stop()
     error.value = cause instanceof Error ? cause.message : '判定を開始できませんでした。'
+  }
+}
+
+function startFactorization() {
+  if (factoring.value || result.value?.kind !== 'composite') return
+  const state = factorization.value ?? {
+    factors: [],
+    pending: [value.value],
+    attempts: 0,
+  }
+  factorizationError.value = ''
+  factoring.value = true
+  try {
+    factorizationWorker = new Worker(new URL('./factorization.worker.ts', import.meta.url), { type: 'module' })
+    factorizationWorker.onmessage = (event: MessageEvent<{ state: FactorizationState } | { error: string }>) => {
+      factorizationWorker?.terminate()
+      factorizationWorker = undefined
+      factoring.value = false
+      if ('error' in event.data) factorizationError.value = event.data.error
+      else factorization.value = event.data.state
+    }
+    factorizationWorker.onerror = event => {
+      event.preventDefault()
+      factorizationWorker?.terminate()
+      factorizationWorker = undefined
+      factoring.value = false
+      factorizationError.value = '素因数分解を実行できませんでした。再度お試しください。'
+    }
+    factorizationWorker.onmessageerror = () => {
+      factorizationWorker?.terminate()
+      factorizationWorker = undefined
+      factoring.value = false
+      factorizationError.value = '素因数分解の結果を読み取れませんでした。再度お試しください。'
+    }
+    factorizationWorker.postMessage({ value: value.value, state })
+  } catch (cause) {
+    factorizationWorker?.terminate()
+    factorizationWorker = undefined
+    factoring.value = false
+    factorizationError.value = cause instanceof Error ? cause.message : '素因数分解を開始できませんでした。'
   }
 }
 
@@ -147,13 +197,32 @@ onUnmounted(() => {
       <h3 v-else>素数候補です</h3>
       <p v-if="result.kind === 'probable-prime'">Miller–Rabin検査を通りましたが、素数であることは証明していません。</p>
       <p v-if="result.kind === 'composite' && result.divisor">約数：{{ result.divisor }}</p>
+      <div v-if="result.kind === 'composite'" class="factorization">
+        <button v-if="factoring || !factorization || factorization.pending.length" type="button" :disabled="factoring" @click="startFactorization">
+          {{ factoring ? '素因数分解中…' : factorization ? 'さらに5分間探索' : '素因数分解' }}
+        </button>
+        <p v-if="factoring" role="status">Web Workerで探索中です（最大5分）。この画面を離れてもサーバーには送信されません。</p>
+        <p v-if="factorizationError" role="alert" class="error">{{ factorizationError }}</p>
+        <template v-if="factorization">
+          <p v-if="factorization.factors.length">
+            {{ factorization.factors.map(factor => `${factor.value}${factor.exponent > 1 ? `^${factor.exponent}` : ''}`).join(' × ') }}
+          </p>
+          <p v-if="factorization.factors.some(factor => factor.kind === 'probable-prime')" class="help">
+            64ビット以上の因子は素数候補であり、素数とは証明されていません。
+          </p>
+          <p v-if="factorization.pending.length" role="status">
+            5分で分解できなかった数：{{ factorization.pending.join('、') }}。続行すると、これらの数の探索を続けます。
+          </p>
+          <p v-else role="status">分解完了。各因子の積は入力値と一致します。</p>
+        </template>
+      </div>
       <p v-if="result.kind === 'neither'">素数・合成数は、ここでは2以上の正の整数を対象にしています。</p>
       <details v-if="result.kind !== 'neither'" class="help">
         <summary>判定情報</summary>
         <p v-if="result.kind === 'probable-prime'">固定底：{{ result.bases.join(', ') }}。ランダムな底を用いた検査ではないため、誤判定確率の数値は付けていません。</p>
         <p v-else-if="result.kind === 'prime' && result.method === 'trial-division'">試し割りによる判定です。</p>
         <p v-else-if="result.kind === 'prime'">2^64未満で保証された7底のMiller–Rabinによる判定です。</p>
-        <p v-else>小さい約数、またはMiller–Rabin検査の不合格により合成数と判定しました。素因数分解は行っていません。</p>
+        <p v-else>小さい約数、またはMiller–Rabin検査の不合格により合成数と判定しました。</p>
       </details>
       <p v-if="catalogEntries.some(entry => entry.value === value)"><a :href="`/numbers/${value}`">この数のカード表現を見る</a></p>
       <p v-else class="help">現在のカタログには未収録です。{{ catalogScopeDescription }}の収録範囲です。5〜6枚は限定収録であり、未収録は素数の不存在を意味しません。</p>
