@@ -101,6 +101,7 @@ onUnmounted(stop)
     <p v-if="running" role="status">カード列を探索中…</p>
     <p v-if="incomplete" role="alert" class="error">{{ incomplete }}全結果は確定していません。</p>
     <p v-if="error" role="alert" class="error">{{ error }}探索未完了です。</p>
+    <p class="help">表示件数：{{ state.matches.length.toLocaleString() }}件</p>
     <p v-if="state.matches.some(item => item.result.kind === 'probable-prime')">素数候補は未証明です。</p>
     <p v-if="!running && !incomplete && !error && !state.matches.length">一致する素数・素数候補はありません。</p>
     <p v-else-if="!running && !state.matches.length && (incomplete || error)">素数・素数候補はまだ見つかっていません。</p>

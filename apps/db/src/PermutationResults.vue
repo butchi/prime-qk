@@ -124,6 +124,7 @@ onUnmounted(stop)
     <p v-if="running" role="status">並べ替えを探索中…</p>
     <p v-if="incomplete" role="alert" class="error">{{ incomplete }}全結果や最大値は確定していません。</p>
     <p v-if="error" role="alert" class="error">{{ error }}探索未完了です。</p>
+    <p class="help">表示件数：{{ displayedMatches.length.toLocaleString() }}件</p>
     <p v-if="hasCandidates">素数候補は未証明です。探索が完了しても、最大の素数とは断定できません。</p>
     <p v-if="hasCandidates && state.matches[0]">
       条件に一致して見つかった中で最大の検査通過値：<strong>{{ state.matches[0].value }}</strong>
