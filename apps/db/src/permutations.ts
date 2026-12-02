@@ -19,6 +19,15 @@ export interface PermutationSearch {
   reason: 'complete' | 'timeout' | 'limit'
 }
 
+export const SEARCH_RESULT_LIMITS = [100, 1000, 10000] as const
+export type SearchResultLimit = typeof SEARCH_RESULT_LIMITS[number]
+
+export function validateSearchResultLimit(limit: number): asserts limit is SearchResultLimit {
+  if (!SEARCH_RESULT_LIMITS.some(candidate => candidate === limit)) {
+    throw new Error('表示件数上限は100・1000・10000件から選んでください。')
+  }
+}
+
 export function compileCardPattern(pattern: string): RegExp | CardPatternMatcher | undefined {
   if (!pattern) return undefined
   if (pattern.includes('~')) return createCardPatternMatcher(parseCardPattern(pattern))
@@ -108,8 +117,10 @@ export function searchPermutations(
   progress: (state: PermutationSearch) => void = () => {},
   maxMilliseconds = 5000,
   pattern = '',
+  maxResults: SearchResultLimit = 100,
 ): PermutationSearch {
   parseCards(ranks.join('-'))
+  validateSearchResultLimit(maxResults)
   const matcher = compileCardPattern(pattern)
   const started = performance.now()
   const counts = Array<number>(14).fill(0)
@@ -119,10 +130,13 @@ export function searchPermutations(
   let checked = 0
   let reason: PermutationSearch['reason'] = 'complete'
   const snapshot = (): PermutationSearch => ({
-    matches: [...found.values()].sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).slice(0, 100),
+    matches: [...found.values()].sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).slice(0, maxResults),
     checked,
     reason,
   })
+  const notifyProgress = () => {
+    if (checked % 100 === 0 || reason !== 'complete') progress(snapshot())
+  }
   function visit(): boolean {
     if (performance.now() - started >= maxMilliseconds) {
       reason = 'timeout'
@@ -131,7 +145,7 @@ export function searchPermutations(
     if (path.length === ranks.length) {
       checked++
       if (matcher && !matcher.test(formatCards(path))) {
-        progress(snapshot())
+        notifyProgress()
         return true
       }
       const value = path.join('')
@@ -142,8 +156,8 @@ export function searchPermutations(
         if (result.kind !== 'prime' && result.kind !== 'probable-prime') return true
         found.set(value, { value, representations: [[...path]], result })
       }
-      if (found.size > 100) reason = 'limit'
-      progress(snapshot())
+      if (found.size > maxResults) reason = 'limit'
+      notifyProgress()
       return reason === 'complete'
     }
     for (let rank = 13; rank >= 1; rank--) {

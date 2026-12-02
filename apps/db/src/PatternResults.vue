@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { formatCards } from '@prime-qk/catalog'
+import { SEARCH_RESULT_LIMITS } from './permutations'
+import type { SearchResultLimit } from './permutations'
 import type { PermutationSearch } from './permutations'
 
 const props = defineProps<{ pattern: string }>()
 const state = ref<PermutationSearch>({ matches: [], checked: 0, reason: 'complete' })
 const omitInferiorPermutations = ref(false)
+const maxResults = ref<SearchResultLimit>(100)
 const running = ref(false)
 const error = ref('')
 const incomplete = ref('')
@@ -41,7 +44,8 @@ function start() {
       if (!event.data.done) return
       stop()
       if (state.value.reason === 'timeout') incomplete.value = '探索未完了：5秒の時間制限で打ち切りました。'
-      if (state.value.reason === 'limit') incomplete.value = '探索未完了：100件を超えたため打ち切りました（表示は100件まで）。'
+      if (state.value.reason === 'limit')
+        incomplete.value = `探索未完了：表示上限の${maxResults.value.toLocaleString()}件を超えたため打ち切りました。`
     }
     worker.onerror = event => {
       event.preventDefault()
@@ -55,6 +59,7 @@ function start() {
     worker.postMessage({
       pattern: props.pattern,
       omitInferiorPermutations: omitInferiorPermutations.value,
+      maxResults: maxResults.value,
     })
   } catch (cause) {
     stop()
@@ -79,7 +84,15 @@ onUnmounted(stop)
 <template>
   <section aria-labelledby="pattern-results-heading" aria-live="polite">
     <h2 id="pattern-results-heading">正規表現の検索結果</h2>
-    <p>条件：{{ pattern }}（最大5秒・表示100件、数値の大きい順）</p>
+    <p>条件：{{ pattern }}（最大5秒・表示{{ maxResults.toLocaleString() }}件まで、数値の大きい順）</p>
+    <label>
+      表示件数上限
+      <select v-model.number="maxResults" @change="start">
+        <option v-for="limit in SEARCH_RESULT_LIMITS" :key="limit" :value="limit">
+          {{ limit.toLocaleString() }}件
+        </option>
+      </select>
+    </label>
     <label class="filter-option">
       <input v-model="omitInferiorPermutations" type="checkbox" @change="start" />
       同じカード構成では、検索結果の中で数値が最大の並びだけを表示

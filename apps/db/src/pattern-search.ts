@@ -1,6 +1,8 @@
 import { parseCards } from './card-input'
 import { parseCardPattern } from './card-pattern'
 import type { PermutationMatch, PermutationSearch } from './permutations'
+import { validateSearchResultLimit } from './permutations'
+import type { SearchResultLimit } from './permutations'
 import type { CardPatternNode } from './card-pattern'
 import { checkPrimality } from './primality'
 
@@ -9,9 +11,11 @@ export function searchCardPattern(
   progress: (state: PermutationSearch) => void = () => {},
   maxMilliseconds = 5000,
   omitInferiorPermutations = false,
+  maxResults: SearchResultLimit = 100,
 ): PermutationSearch {
   if (!pattern) throw new Error('正規表現を入力してください。')
   if (pattern.length > 200) throw new Error('正規表現は200文字以内にしてください。')
+  validateSearchResultLimit(maxResults)
   const root = parseCardPattern(pattern).root
   const started = performance.now()
   const found = new Map<string, PermutationMatch>()
@@ -37,7 +41,7 @@ export function searchCardPattern(
       return representations.length ? [{ ...item, representations }] : []
     })
     return {
-      matches: matches.sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).slice(0, 100),
+      matches: matches.sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).slice(0, maxResults),
       checked,
       reason,
     }
@@ -125,8 +129,8 @@ export function searchCardPattern(
       if (result.kind !== 'prime' && result.kind !== 'probable-prime') continue
       found.set(value, { value, representations: [ranks], result })
     }
-    if (found.size > 100) reason = 'limit'
-    progress(snapshot())
+    if (found.size > maxResults) reason = 'limit'
+    if (checked % 100 === 0 || reason !== 'complete') progress(snapshot())
     if (reason !== 'complete') break
   }
   return snapshot()

@@ -32,7 +32,7 @@ test('4枚以上と重複カード・同じ数の複数表現を扱い、確定�
   assert.ok(candidate.matches.every(item => item.result.kind === 'probable-prime'))
 })
 
-test('時間切れと100件超過を完了と混同せず、途中結果を通知する', () => {
+test('時間切れと表示上限超過を完了と混同せず、途中結果を通知する', () => {
   const timeout = searchPermutations([1, 2, 3, 4], () => {}, 0)
   assert.equal(timeout.reason, 'timeout')
   assert.equal(timeout.checked, 0)
@@ -41,9 +41,15 @@ test('時間切れと100件超過を完了と混同せず、途中結果を通�
   const limited = searchPermutations([1, 2, 3, 4, 5, 6, 7], () => notifications++)
   assert.equal(limited.reason, 'limit')
   assert.equal(limited.matches.length, 100)
-  assert.ok(notifications >= 101)
+  assert.ok(notifications > 0)
   assert.deepEqual(limited.matches.map(item => item.value),
     [...limited.matches].sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).map(item => item.value))
+})
+
+test('検索結果の表示上限を1000件に増やせる', () => {
+  const result = searchPermutations([1, 2, 3, 4, 5, 6, 7, 8, 11], () => {}, 30000, '', 1000)
+  assert.equal(result.reason, 'limit')
+  assert.equal(result.matches.length, 1000)
 })
 
 test('カード表記の正規表現で順列と表現を絞り込む', () => {

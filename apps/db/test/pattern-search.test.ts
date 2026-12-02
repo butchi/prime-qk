@@ -82,3 +82,15 @@ test('不正な式を拒否し、時間切れや件数超過を完了と区別�
   assert.equal(limited.reason, 'limit')
   assert.equal(limited.matches.length, 100)
 })
+
+test('正規表現検索の表示上限を1000件に増やせる', () => {
+  const limited = searchCardPattern('^[2-9]{5}$', () => {}, 30000, false, 1000)
+  assert.equal(limited.reason, 'limit')
+  assert.equal(limited.matches.length, 1000)
+})
+
+test('正規表現検索の表示上限を10000件に増やせる', () => {
+  const limited = searchCardPattern('^[2-9]{6}$', () => {}, 30000, false, 10000)
+  assert.equal(limited.reason, 'limit')
+  assert.equal(limited.matches.length, 10000)
+})
