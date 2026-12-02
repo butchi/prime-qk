@@ -1,8 +1,13 @@
 import { searchCardPattern } from './pattern-search'
 
-self.onmessage = (event: MessageEvent<string>) => {
+self.onmessage = (event: MessageEvent<{ pattern: string; omitInferiorPermutations: boolean }>) => {
   try {
-    const state = searchCardPattern(event.data, state => self.postMessage({ state, done: false }))
+    const state = searchCardPattern(
+      event.data.pattern,
+      state => self.postMessage({ state, done: false }),
+      5000,
+      event.data.omitInferiorPermutations,
+    )
     self.postMessage({ state, done: true })
   } catch (cause) {
     self.postMessage({ error: cause instanceof Error ? cause.message : '正規表現の探索でエラーが発生しました。' })

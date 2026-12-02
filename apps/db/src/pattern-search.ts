@@ -8,6 +8,7 @@ export function searchCardPattern(
   pattern: string,
   progress: (state: PermutationSearch) => void = () => {},
   maxMilliseconds = 5000,
+  omitInferiorPermutations = false,
 ): PermutationSearch {
   if (!pattern) throw new Error('正規表現を入力してください。')
   if (pattern.length > 200) throw new Error('正規表現は200文字以内にしてください。')
@@ -17,11 +18,30 @@ export function searchCardPattern(
   const seen = new Set<string>()
   let checked = 0
   let reason: PermutationSearch['reason'] = 'complete'
-  const snapshot = (): PermutationSearch => ({
-    matches: [...found.values()].sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).slice(0, 100),
-    checked,
-    reason,
-  })
+  const snapshot = (): PermutationSearch => {
+    const bestResultValueByCards = new Map<string, string>()
+    for (const item of found.values()) {
+      for (const ranks of item.representations) {
+        const key = [...ranks].sort((a, b) => a - b).join(',')
+        const bestValue = bestResultValueByCards.get(key)
+        if (bestValue === undefined || BigInt(item.value) > BigInt(bestValue)) {
+          bestResultValueByCards.set(key, item.value)
+        }
+      }
+    }
+    const matches = [...found.values()].flatMap(item => {
+      const representations = omitInferiorPermutations
+        ? item.representations.filter(ranks =>
+          bestResultValueByCards.get([...ranks].sort((a, b) => a - b).join(',')) === item.value)
+        : item.representations
+      return representations.length ? [{ ...item, representations }] : []
+    })
+    return {
+      matches: matches.sort((a, b) => BigInt(a.value) > BigInt(b.value) ? -1 : 1).slice(0, 100),
+      checked,
+      reason,
+    }
+  }
 
   function* expandShuffle(ranks: string[], prefix: string): Generator<string> {
     if (prefix.length + ranks.length > 52) return

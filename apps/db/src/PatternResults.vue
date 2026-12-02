@@ -5,6 +5,7 @@ import type { PermutationSearch } from './permutations'
 
 const props = defineProps<{ pattern: string }>()
 const state = ref<PermutationSearch>({ matches: [], checked: 0, reason: 'complete' })
+const omitInferiorPermutations = ref(false)
 const running = ref(false)
 const error = ref('')
 const incomplete = ref('')
@@ -51,7 +52,10 @@ function start() {
       stop()
       error.value = '正規表現の探索結果を読み取れませんでした。再度お試しください。'
     }
-    worker.postMessage(props.pattern)
+    worker.postMessage({
+      pattern: props.pattern,
+      omitInferiorPermutations: omitInferiorPermutations.value,
+    })
   } catch (cause) {
     stop()
     error.value = cause instanceof Error ? cause.message : '正規表現の探索を開始できませんでした。'
@@ -76,6 +80,11 @@ onUnmounted(stop)
   <section aria-labelledby="pattern-results-heading" aria-live="polite">
     <h2 id="pattern-results-heading">正規表現の検索結果</h2>
     <p>条件：{{ pattern }}（最大5秒・表示100件、数値の大きい順）</p>
+    <label class="filter-option">
+      <input v-model="omitInferiorPermutations" type="checkbox" @change="start" />
+      同じカード構成では、検索結果の中で数値が最大の並びだけを表示
+    </label>
+    <p class="help">素数・素数候補と判定された結果同士を比べます。素数判定に通らない並びは比較対象外です。</p>
     <p v-if="running" role="status">カード列を探索中…</p>
     <p v-if="incomplete" role="alert" class="error">{{ incomplete }}全結果は確定していません。</p>
     <p v-if="error" role="alert" class="error">{{ error }}探索未完了です。</p>
@@ -93,3 +102,16 @@ onUnmounted(stop)
     <button v-else-if="incomplete || error" type="button" class="secondary" @click="start">再探索</button>
   </section>
 </template>
+
+<style scoped>
+.filter-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-option input {
+  width: auto;
+  padding: 0;
+}
+</style>

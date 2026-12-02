@@ -56,6 +56,21 @@ test('シャッフルと任意カードを展開し、重複する並べ替え�
   assert.throws(() => searchCardPattern(''))
 })
 
+test('同じカード構成で最大の検索一致以外を設定により省略する', () => {
+  const pattern = '^987654[QTJ]{4}$'
+  const allMatches = searchCardPattern(pattern)
+  const filteredMatches = searchCardPattern(pattern, () => {}, 5000, true)
+  const strongestValue = '98765411101211'
+  const inferiorValues = ['98765410121111', '98765410111211']
+
+  assert.ok(allMatches.matches.some(item => item.value === strongestValue))
+  assert.ok(filteredMatches.matches.some(item => item.value === strongestValue))
+  for (const value of inferiorValues) {
+    assert.ok(allMatches.matches.some(item => item.value === value))
+    assert.ok(!filteredMatches.matches.some(item => item.value === value))
+  }
+})
+
 test('不正な式を拒否し、時間切れや件数超過を完了と区別する', () => {
   for (const input of ['[A-K]', '[2-3-4]', '(?=A)', '[', 'A'.repeat(201),
     'A{1,}', 'A{53}', 'A{2,53}', 'A{3,2}', 'A{}', 'A{1}+', 'A{1', 'A{1.5}',

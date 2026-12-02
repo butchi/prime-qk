@@ -5,11 +5,19 @@ import type { PermutationSearch } from './permutations'
 
 const props = defineProps<{ ranks: readonly number[]; value: string }>()
 const state = ref<PermutationSearch>({ matches: [], checked: 0, reason: 'complete' })
+const showOnlyStrongest = ref(false)
 const pattern = ref('')
 const appliedPattern = ref('')
 const running = ref(false)
 const error = ref('')
 const incomplete = ref('')
+const displayedMatches = computed(() => {
+  if (!showOnlyStrongest.value || !state.value.matches.length) return state.value.matches
+  const strongest = state.value.matches.reduce((best, item) =>
+    BigInt(item.value) > BigInt(best.value) ? item : best,
+  )
+  return [strongest]
+})
 const bestPrime = computed(() => state.value.matches.find((item) => item.result.kind === 'prime'))
 const hasCandidates = computed(() =>
   state.value.matches.some((item) => item.result.kind === 'probable-prime'),
@@ -97,6 +105,11 @@ onUnmounted(stop)
     </form>
     <p class="help">Aと1は同じカードです。文字クラス（[TJQK]など）・()・|・?・*・+・{n}・{n,m}・^・$を使えます。*は0〜4回、+は1〜4回、{n}・{n,m}は0〜52回の範囲で指定できます。{n,}は使用できません。文字クラスの範囲指定は[2-9]のみ対応し、^と$がなければ部分一致です。</p>
     <p v-if="pattern.trim() !== appliedPattern" class="help">条件を変更しました。再検索すると結果に反映されます。</p>
+    <label class="strongest-option">
+      <input v-model="showOnlyStrongest" type="checkbox" />
+      同じカード構成では、見つかった素数・素数候補のうち数値が最大の並びだけを表示
+    </label>
+    <p class="help">探索未完了の場合は、確認できた結果の中で最大の並びを表示します。</p>
     <p v-if="running" role="status">並べ替えを探索中…</p>
     <p v-if="incomplete" role="alert" class="error">{{ incomplete }}全結果や最大値は確定していません。</p>
     <p v-if="error" role="alert" class="error">{{ error }}探索未完了です。</p>
@@ -120,7 +133,7 @@ onUnmounted(stop)
     </p>
     <p v-else-if="!running && state.matches.length === 0">素数・素数候補はまだ見つかっていません。</p>
     <ul>
-      <li v-for="item in state.matches" :key="item.value">
+      <li v-for="item in displayedMatches" :key="item.value">
         <a :href="`/?q=${item.representations[0]!.join('-')}`">{{ item.value }}</a>
         （{{ item.representations.map(formatCards).join(' / ') }}）
         <span v-if="item.result.kind === 'probable-prime'">素数候補（未証明）</span>
@@ -151,6 +164,17 @@ onUnmounted(stop)
 .pattern-form input {
   flex: 1;
   min-width: 180px;
+}
+
+.strongest-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.strongest-option input {
+  width: auto;
+  padding: 0;
 }
 
 li,
